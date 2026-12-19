@@ -2,17 +2,23 @@
   const SPEEDS = [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5];
   const DRAG_THRESHOLD = 10; // Pixels before drag activates
 
+  // Keyboard shortcuts (change these keys anytime if you prefer)
+  const KEY_SPEED_UP = ']';
+  const KEY_SPEED_DOWN = '[';
+  const KEY_RESET = '\\';
+
   let isMouseDown = false;
   let isDragging = false;
   let startX = 0;
   let activeVideo = null;
   let activePlayer = null;
   let dragHud = null;
+  let hudLabel = null;
+  let stepSegments = [];
   let badge = null;
   let hideDragHudTimeout = null;
   let hideBadgeTimeout = null;
 
-  // Track the speed the user explicitly chose with our extension
   let lockedSpeed = 1;
   let isInternalUpdate = false;
   let attachedVideo = null;
@@ -56,6 +62,22 @@
     if (!dragHud) {
       dragHud = document.createElement('div');
       dragHud.className = 'csd-drag-hud';
+
+      hudLabel = document.createElement('div');
+      hudLabel.className = 'csd-hud-label';
+
+      const bar = document.createElement('div');
+      bar.className = 'csd-step-bar';
+
+      stepSegments = SPEEDS.map(() => {
+        const seg = document.createElement('div');
+        seg.className = 'csd-step-segment';
+        bar.appendChild(seg);
+        return seg;
+      });
+
+      dragHud.appendChild(hudLabel);
+      dragHud.appendChild(bar);
       document.documentElement.appendChild(dragHud);
     }
     return dragHud;
@@ -63,7 +85,14 @@
 
   function showDragHud(speed, x, y) {
     const el = getDragHud();
-    el.textContent = formatSpeed(speed);
+    const activeIndex = SPEEDS.indexOf(speed);
+
+    hudLabel.textContent = formatSpeed(speed);
+    stepSegments.forEach((seg, idx) => {
+      seg.classList.toggle('csd-filled', idx < activeIndex);
+      seg.classList.toggle('csd-active', idx === activeIndex);
+    });
+
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
     el.classList.add('csd-visible');
@@ -92,9 +121,28 @@
     return null;
   }
 
+  function getActivePageVideo() {
+    return (
+      document.querySelector('#movie_player video') ||
+      document.querySelector('.html5-video-player video') ||
+      document.querySelector('video')
+    );
+  }
+
   function isControlElement(target) {
     return !!target.closest(
       'button, a, input, [role="slider"], .ytp-progress-bar, .ytp-chrome-bottom, .ytp-popup'
+    );
+  }
+
+  function isTypingTarget(target) {
+    if (!target) return false;
+    const tag = target.tagName;
+    return (
+      tag === 'INPUT' ||
+      tag === 'TEXTAREA' ||
+      target.isContentEditable ||
+      !!target.closest('[contenteditable="true"]')
     );
   }
 
@@ -114,7 +162,6 @@
     video.addEventListener('ratechange', () => {
       if (isInternalUpdate) return;
 
-      // If YouTube's hold-for-2x or release reset tries to change the rate while dragging or while a speed is locked, force our locked speed back
       if (isDragging || video.playbackRate !== lockedSpeed) {
         isInternalUpdate = true;
         video.playbackRate = lockedSpeed;
@@ -137,7 +184,55 @@
     updateCornerBadge(player, speed, isReset);
   }
 
-  // Stop YouTube's built-in "hold left-click for 2x" timer from firing during a drag
+  function getHudCenterForPlayer(player) {
+    const rect = player.getBoundingClientRect();
+    return {
+      x: rect.left + rect.width / 2,
+      y: rect.top + 80,
+    };
+  }
+
+  // Keyboard shortcuts to step through SPEEDS
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.ctrlKey || e.altKey || e.metaKey || isTypingTarget(e.target)) return;
+
+      if (e.key !== KEY_SPEED_UP && e.key !== KEY_SPEED_DOWN && e.key !== KEY_RESET) {
+        return;
+      }
+
+      const video = getActivePageVideo();
+      if (!video) return;
+
+      const player = getPlayerContainer(video);
+      let currentIndex = SPEEDS.indexOf(lockedSpeed);
+      if (currentIndex === -1) currentIndex = 0;
+
+      let nextSpeed = lockedSpeed;
+      let isReset = false;
+
+      if (e.key === KEY_SPEED_UP) {
+        nextSpeed = SPEEDS[Math.min(SPEEDS.length - 1, currentIndex + 1)];
+      } else if (e.key === KEY_SPEED_DOWN) {
+        nextSpeed = SPEEDS[Math.max(0, currentIndex - 1)];
+      } else if (e.key === KEY_RESET) {
+        nextSpeed = 1;
+        isReset = true;
+      }
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      applySpeed(video, player, nextSpeed, isReset);
+      const pos = getHudCenterForPlayer(player);
+      showDragHud(nextSpeed, pos.x, pos.y);
+      hideDragHud(600);
+    },
+    true
+  );
+
+  // Block YouTube's built-in "hold left-click for 2x" timer
   window.addEventListener(
     'pointerdown',
     (e) => {
@@ -145,7 +240,6 @@
       const video = findYouTubeVideo(e.clientX, e.clientY);
       if (!video) return;
 
-      // Prevent YouTube's own pointerdown hold-to-2x handler from starting
       e.stopPropagation();
     },
     true
@@ -212,7 +306,6 @@
       if (isDragging && activeVideo && activePlayer) {
         hideDragHud(250);
 
-        // Re-assert the chosen speed right after mouseup in case YouTube tries to reset it
         const targetVideo = activeVideo;
         const targetPlayer = activePlayer;
         const targetSpeed = lockedSpeed;
@@ -220,7 +313,6 @@
           applySpeed(targetVideo, targetPlayer, targetSpeed);
         }, 50);
 
-        // Prevent the release from pausing/playing the video
         const suppressClick = (clickEvent) => {
           clickEvent.preventDefault();
           clickEvent.stopPropagation();
