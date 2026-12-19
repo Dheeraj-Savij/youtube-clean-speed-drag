@@ -31,6 +31,50 @@
   transform: scale(1.05);
 }
 
+/* Quick speed-picker popover (right-click the top-left badge) */
+.csd-popover {
+  position: absolute;
+  top: 44px;
+  left: 12px;
+  z-index: 61;
+  background: rgba(15, 15, 15, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  padding: 4px;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 72px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  font-family: "YouTube Sans", "Roboto", -apple-system, sans-serif;
+}
+
+.csd-popover.csd-open {
+  display: flex;
+}
+
+.csd-popover-btn {
+  background: transparent;
+  border: none;
+  color: #f1f1f1;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.1s ease, color 0.1s ease;
+}
+
+.csd-popover-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.csd-popover-btn.csd-active {
+  background: #ff0000;
+  color: #ffffff;
+}
+
 /* Custom horizontal resize cursor while actively dragging */
 html.csd-dragging,
 html.csd-dragging * {

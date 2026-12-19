@@ -1,17 +1,23 @@
 (() => {
-  const SPEEDS = [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5];
-  const DRAG_THRESHOLD = 10; // Pixels before drag activates
-
-  // Keyboard shortcuts
-  const KEY_SPEED_UP = ']';
-  const KEY_SPEED_DOWN = '[';
-  const KEY_RESET = '\\';
-
-  // Hold-to-boost temporary speed keys
-  const BOOST_KEYS = {
-    z: 2,
-    x: 2.5,
+  const DEFAULTS = {
+    speeds: [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5],
+    keyUp: ']',
+    keyDown: '[',
+    keyReset: '\\',
+    boost1Key: 'z',
+    boost1Speed: 2,
+    boost2Key: 'x',
+    boost2Speed: 2.5,
   };
+
+  let settings = { ...DEFAULTS };
+  let SPEEDS = [...DEFAULTS.speeds];
+  let BOOST_KEYS = {
+    [DEFAULTS.boost1Key]: DEFAULTS.boost1Speed,
+    [DEFAULTS.boost2Key]: DEFAULTS.boost2Speed,
+  };
+
+  const DRAG_THRESHOLD = 10;
 
   let isMouseDown = false;
   let isDragging = false;
@@ -22,6 +28,7 @@
   let hudLabel = null;
   let stepSegments = [];
   let badge = null;
+  let popover = null;
   let hideDragHudTimeout = null;
   let hideBadgeTimeout = null;
 
@@ -31,6 +38,45 @@
   let isInternalUpdate = false;
   let attachedVideo = null;
   let lastUrl = location.href;
+
+  function applySettings(newSettings) {
+    settings = { ...DEFAULTS, ...newSettings };
+    SPEEDS = Array.isArray(settings.speeds) && settings.speeds.length > 0
+      ? settings.speeds
+      : [...DEFAULTS.speeds];
+
+    BOOST_KEYS = {};
+    if (settings.boost1Key) {
+      BOOST_KEYS[settings.boost1Key.toLowerCase()] = Number(settings.boost1Speed) || 2;
+    }
+    if (settings.boost2Key) {
+      BOOST_KEYS[settings.boost2Key.toLowerCase()] = Number(settings.boost2Speed) || 2.5;
+    }
+
+    // Rebuild HUD step bar and popover buttons to match new preset speeds
+    if (dragHud) {
+      dragHud.remove();
+      dragHud = null;
+      hudLabel = null;
+      stepSegments = [];
+    }
+    if (popover) {
+      renderPopoverButtons();
+    }
+  }
+
+  chrome.storage.sync.get(DEFAULTS, (items) => {
+    applySettings(items);
+  });
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'sync') return;
+    const updated = { ...settings };
+    Object.keys(changes).forEach((key) => {
+      updated[key] = changes[key].newValue;
+    });
+    applySettings(updated);
+  });
 
   function formatSpeed(speed) {
     return `${speed}x`;
@@ -84,12 +130,68 @@
     return null;
   }
 
+  function closePopover() {
+    if (popover) {
+      popover.classList.remove('csd-open');
+    }
+  }
+
+  function renderPopoverButtons() {
+    if (!popover) return;
+    popover.innerHTML = '';
+
+    SPEEDS.forEach((speed) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'csd-popover-btn';
+      btn.textContent = formatSpeed(speed);
+      if (speed === lockedSpeed) {
+        btn.classList.add('csd-active');
+      }
+
+      btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+      btn.addEventListener('mousedown', (e) => e.stopPropagation());
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+
+        const video = getActivePageVideo();
+        if (!video) return;
+        const container = getPlayerContainer(video);
+        boostKeyHeld = null;
+        applySpeed(video, container, speed, speed === 1);
+        closePopover();
+      });
+
+      popover.appendChild(btn);
+    });
+  }
+
+  function getPopover(player) {
+    if (!popover || !player.contains(popover)) {
+      if (popover) popover.remove();
+      popover = document.createElement('div');
+      popover.className = 'csd-popover';
+      popover.addEventListener('pointerdown', (e) => e.stopPropagation());
+      popover.addEventListener('mousedown', (e) => e.stopPropagation());
+      popover.addEventListener('click', (e) => e.stopPropagation());
+      popover.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      renderPopoverButtons();
+      player.appendChild(popover);
+    }
+    return popover;
+  }
+
   function getBadge(player) {
     if (!badge || !player.contains(badge)) {
       if (badge) badge.remove();
       badge = document.createElement('div');
       badge.className = 'csd-corner-badge';
-      badge.title = 'Click to reset speed to 1x';
+      badge.title = 'Left-click: reset to 1x | Right-click: pick speed';
 
       badge.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
@@ -101,6 +203,7 @@
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
+        closePopover();
         const video = getActivePageVideo();
         if (!video) return;
         const container = getPlayerContainer(video);
@@ -109,6 +212,16 @@
         const pos = getHudCenterForPlayer(container);
         showDragHud(1, pos.x, pos.y);
         hideDragHud(500);
+      });
+
+      // Right-click the badge to toggle the quick speed-picker popover
+      badge.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        const pop = getPopover(player);
+        renderPopoverButtons();
+        pop.classList.toggle('csd-open');
       });
 
       player.appendChild(badge);
@@ -122,14 +235,21 @@
     el.textContent = formatSpeed(speed);
     clearTimeout(hideBadgeTimeout);
 
+    if (popover && popover.classList.contains('csd-open')) {
+      renderPopoverButtons();
+    }
+
     if (speed > 1) {
       el.classList.add('csd-visible');
     } else if (tempShow) {
       el.classList.add('csd-visible');
       hideBadgeTimeout = setTimeout(() => {
-        el.classList.remove('csd-visible');
+        if (!popover || !popover.classList.contains('csd-open')) {
+          el.classList.remove('csd-visible');
+        }
       }, 900);
     } else {
+      closePopover();
       el.classList.remove('csd-visible');
     }
   }
@@ -165,7 +285,7 @@
 
     hudLabel.textContent = formatSpeed(speed);
     stepSegments.forEach((seg, idx) => {
-      seg.classList.toggle('csd-filled', idx < activeIndex);
+      seg.classList.toggle('csd-filled', activeIndex >= 0 && idx < activeIndex);
       seg.classList.toggle('csd-active', idx === activeIndex);
     });
 
@@ -184,7 +304,7 @@
 
   function isControlElement(target) {
     return !!target.closest(
-      '.csd-corner-badge, button, a, input, [role="slider"], .ytp-progress-bar, .ytp-chrome-bottom, .ytp-popup, ytd-reel-player-overlay-renderer #actions'
+      '.csd-corner-badge, .csd-popover, button, a, input, [role="slider"], .ytp-progress-bar, .ytp-chrome-bottom, .ytp-popup, ytd-reel-player-overlay-renderer #actions'
     );
   }
 
@@ -256,6 +376,7 @@
   }
 
   function resetForNewVideo() {
+    closePopover();
     lockedSpeed = 1;
     boostKeyHeld = null;
     preBoostSpeed = 1;
@@ -281,6 +402,13 @@
     applySpeed(video, player, preBoostSpeed, preBoostSpeed === 1);
     hideDragHud(120);
   }
+
+  // Close popover when clicking anywhere outside
+  window.addEventListener('click', (e) => {
+    if (popover && !e.target.closest('.csd-popover') && !e.target.closest('.csd-corner-badge')) {
+      closePopover();
+    }
+  });
 
   // Auto-reset to 1x when navigating to a new YouTube video or Short
   window.addEventListener('yt-navigate-finish', () => {
@@ -317,15 +445,19 @@
     { passive: false, capture: true }
   );
 
-  // Keyboard shortcuts and hold-to-boost keys (z = 2x, x = 2.5x)
+  // Keyboard shortcuts and hold-to-boost keys
   window.addEventListener(
     'keydown',
     (e) => {
       if (e.ctrlKey || e.altKey || e.metaKey || isTypingTarget(e.target)) return;
 
+      if (e.key === 'Escape') {
+        closePopover();
+        return;
+      }
+
       const keyLower = e.key.toLowerCase();
 
-      // Hold-to-boost
       if (Object.prototype.hasOwnProperty.call(BOOST_KEYS, keyLower)) {
         if (e.repeat) return;
         const video = getActivePageVideo();
@@ -347,7 +479,7 @@
         return;
       }
 
-      if (e.key !== KEY_SPEED_UP && e.key !== KEY_SPEED_DOWN && e.key !== KEY_RESET) {
+      if (e.key !== settings.keyUp && e.key !== settings.keyDown && e.key !== settings.keyReset) {
         return;
       }
 
@@ -358,11 +490,11 @@
       let nextSpeed = lockedSpeed;
       let isReset = false;
 
-      if (e.key === KEY_SPEED_UP) {
+      if (e.key === settings.keyUp) {
         nextSpeed = stepSpeed(video, player, 1);
-      } else if (e.key === KEY_SPEED_DOWN) {
+      } else if (e.key === settings.keyDown) {
         nextSpeed = stepSpeed(video, player, -1);
-      } else if (e.key === KEY_RESET) {
+      } else if (e.key === settings.keyReset) {
         nextSpeed = 1;
         isReset = true;
         applySpeed(video, player, nextSpeed, isReset);
@@ -388,7 +520,6 @@
     true
   );
 
-  // Release boost if the tab loses focus while holding z or x
   window.addEventListener('blur', releaseBoost);
 
   // Block YouTube's built-in "hold left-click for 2x" timer
@@ -412,6 +543,7 @@
       const video = findYouTubeVideo(e.clientX, e.clientY);
       if (!video) return;
 
+      closePopover();
       const player = getPlayerContainer(video);
       attachRateGuard(video, player);
 

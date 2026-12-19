@@ -1,107 +1,50 @@
 # YouTube Clean Speed Drag
 
-A lightweight, zero-bloat **Manifest V3** Chrome extension that lets you control YouTube playback speed by dragging horizontally across the video player. No ad-blockers, no tracking, no background scripts, and no unnecessary permissions.
+A lightweight Manifest V3 Chrome extension for controlling YouTube playback speed on both regular videos and Shorts using smooth horizontal drag, keyboard shortcuts, scroll wheel, hold-to-boost keys, and a clickable top-left speed badge.
 
----
+No ad-accelerator bloat, no background service worker, and strictly scoped to YouTube (`*://*.youtube.com/*`).
 
-## ✨ Features
+## Features
 
-- **Strictly YouTube Only:** Runs exclusively on `*://*.youtube.com/*` so it never interferes with other websites or media players.
-- **Discrete Speed Steps (No Slow-Down):** Maps playback speed cleanly across 7 intervals from `1x` to `2.5x`:
-  - `1x` → `1.25x` → `1.5x` → `1.75x` → `2x` → `2.25x` → `2.5x`
-- **Absolute Left-to-Right Mapping:** The left edge of the video player corresponds to `1x`, and the right edge corresponds to `2.5x`.
-- **Top-Left Corner Badge:** Displays a small, crisp, persistent overlay in the top-left corner of the player whenever playback speed is above `1x`. Automatically fades out when reset to `1x`.
-- **Floating Drag Pill:** Shows the target speed right next to your cursor while actively dragging.
-- **Instant Middle-Click Reset:** Middle-click anywhere on the video player to snap back to `1x` immediately (prevents Chrome's auto-scroll icon from hijacking the click).
-- **Smart Click Suppression:** Dragging to adjust speed will **not** accidentally pause or play the video when you release the mouse button.
-- **Control-Safe:** Automatically ignores drags on YouTube's bottom control bar, progress bar, volume sliders, buttons, and popup menus.
+- **Drag-to-Speed:** Left-click and drag horizontally across any YouTube video or Short to snap cleanly between preset speeds (`1x`, `1.25x`, `1.5x`, `1.75x`, `2x`, `2.25x`, `2.5x` by default).
+- **Visual Step Bar HUD:** Displays a floating speed label and segmented progress bar while dragging or using shortcuts.
+- **Custom Drag Cursor:** Switches the cursor to `ew-resize` while actively dragging.
+- **Hold-for-2x Conflict Fix:** Blocks YouTube's built-in left-click hold-for-2x gesture during drags and locks your chosen playback rate with a `ratechange` guard.
+- **Persistent Top-Left Badge:** Shows a small, noticeable badge in the top-left corner whenever speed is above `1x`.
+  - **Left-click badge:** Reset speed to `1x`.
+  - **Right-click badge:** Open a quick speed-picker popover to select any preset directly.
+- **Middle-Click Reset:** Middle-click anywhere on the video to snap back to `1x`.
+- **Keyboard Shortcuts:**
+  - `]` : Step speed up
+  - `[` : Step speed down
+  - `\` : Reset to `1x`
+  - Hold `z` : Temporarily boost to `2x` (returns to your previous speed on release)
+  - Hold `x` : Temporarily boost to `2.5x` (returns to your previous speed on release)
+- **Shift + Mouse Wheel:** Hold `Shift` and scroll up/down over the player to step through preset speeds.
+- **Auto-Reset Per Video:** Every new video or Short automatically starts at `1x`.
+- **YouTube Shorts Support:** Works across both standard watch pages and `/shorts/`.
+- **Customizable Popup Settings:** Click the extension icon in Chrome's toolbar to customize your preset speeds, step/reset keys, and hold-to-boost keys without editing code. Settings sync automatically via `chrome.storage.sync`.
 
----
+## Lightweight Architecture
 
-## 🚀 Installation Guide
+- **Zero background service worker:** Uses no persistent background RAM.
+- **YouTube-only scope:** Only runs on `*://*.youtube.com/*`.
+- **Single permission:** Uses only `storage` to save your popup preferences.
+- **No external dependencies or network requests.**
 
-Because this is a lightweight custom extension, you can install it in **Chrome**, **Brave**, **Edge**, or any Chromium-based browser in under a minute:
+## Installation
 
-1. **Download or Clone** this repository to a permanent folder on your computer (e.g., `speed-drag-extension`).
-   - Make sure the folder directly contains:
-     - `manifest.json`
-     - `content.js`
-     - `styles.css`
-2. Open your browser and navigate to your extensions page:
-   - **Chrome:** `chrome://extensions/`
-   - **Edge:** `edge://extensions/`
-   - **Brave:** `brave://extensions/`
-3. Toggle **Developer mode** ON (usually in the top-right corner).
+1. Download or clone this repository.
+2. Open `chrome://extensions/` in Chrome (or Edge / Brave).
+3. Enable **Developer mode** in the top-right corner.
 4. Click **Load unpacked**.
 5. Select the `speed-drag-extension` folder.
-6. Refresh any already-open YouTube tabs.
+6. Refresh any open YouTube tabs.
 
----
+## Customization
 
-## 🎮 How to Use
-
-### 1. Adjusting Playback Speed (Left-Click + Drag)
-1. Click and hold the **left mouse button** anywhere on the YouTube video area (avoid the bottom progress bar and buttons).
-2. Drag horizontally across the player (at least `10px` to activate):
-   - **Left side** of the player → `1x`
-   - **Middle** of the player → `1.75x`
-   - **Right side** of the player → `2.5x`
-3. A floating pill follows your cursor while you drag, showing the exact speed step.
-4. Release the mouse button to lock in the speed. The video will keep playing normally without pausing.
-
-### 2. Checking Your Current Speed
-- Whenever your speed is above `1x`, a compact **top-left badge** (e.g., `1.5x`) stays visible in the upper-left corner of the video player.
-- When you return to `1x`, the badge briefly flashes `1x` and then fades away to keep the screen clean.
-
-### 3. Resetting to `1x` (Middle-Click)
-- Click the **middle mouse button** (scroll wheel click) anywhere on the video.
-- Playback immediately resets to `1x` and briefly flashes the indicator so you know it worked.
-- Chrome's auto-scroll wheel icon is suppressed while clicking on the video.
-
----
-
-## 📁 Project Structure
-
-```text
-speed-drag-extension/
-├── manifest.json   # Extension configuration (Manifest V3, YouTube-only scope)
-├── content.js      # Drag detection, speed mapping, HUD & badge logic, middle-click reset
-├── styles.css      # Styling for the top-left badge and floating drag pill
-└── README.md       # Documentation
-```
-
----
-
-## ⚙️ Customization
-
-If you want to tweak how the extension feels, open `content.js` in any text editor and adjust the constants at the very top:
-
-```javascript
-const SPEEDS = [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5]; // Add or remove speed steps
-const DRAG_THRESHOLD = 10; // Pixels moved before drag activates
-```
-
-After saving your changes:
-1. Go to `chrome://extensions/`
-2. Click the **Reload** icon on **YouTube Clean Speed Drag**
-3. Refresh your YouTube tab
-
----
-
-## 🛠️ Troubleshooting
-
-- **Nothing happens when I drag:**
-  - Make sure you refreshed the YouTube tab after installing or reloading the extension.
-  - Ensure you started dragging on the video itself, not on the bottom progress bar or player controls.
-- **Middle-click opens the browser scroll icon instead of resetting:**
-  - Confirm you have the latest version of `content.js` loaded and clicked the **Reload** icon on `chrome://extensions/`.
-- **Badge doesn't show up:**
-  - The persistent badge only stays visible when the speed is **greater than `1x`**. At `1x`, it only flashes briefly on reset.
-
----
-
-## 🔒 Privacy & Permissions
-
-- **Zero permissions requested** in `manifest.json`.
-- **Zero data collected** or sent to any external servers.
-- Runs solely via a lightweight content script on `youtube.com`.
+Click the **Clean Speed Drag** icon in your browser toolbar to open the settings popup:
+- Edit **Preset Speeds** as a comma-separated list (values from `0.25` to `4`).
+- Change the **Up**, **Down**, and **Reset** shortcut keys.
+- Customize both **Hold-to-Boost** keys and their target speeds.
+- Click **Save** to apply immediately across open YouTube tabs, or **Defaults** to restore the original configuration.

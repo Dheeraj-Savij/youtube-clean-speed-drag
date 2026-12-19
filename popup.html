@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Clean Speed Drag Settings</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      width: 270px;
+      padding: 14px;
+      background: #141414;
+      color: #f1f1f1;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+    }
+
+    h1 {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ff0000;
+      display: inline-block;
+    }
+
+    .field {
+      margin-bottom: 10px;
+    }
+
+    label {
+      display: block;
+      font-size: 11px;
+      color: #aaa;
+      margin-bottom: 4px;
+    }
+
+    input[type="text"],
+    input[type="number"] {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid #333;
+      background: #222;
+      color: #fff;
+      font-size: 12px;
+      outline: none;
+    }
+
+    input[type="text"]:focus,
+    input[type="number"]:focus {
+      border-color: #ff0000;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .hint {
+      font-size: 10px;
+      color: #777;
+      margin-top: 3px;
+    }
+
+    .actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 12px;
+    }
+
+    button {
+      flex: 1;
+      padding: 7px;
+      border: none;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    #save {
+      background: #ff0000;
+      color: #fff;
+    }
+
+    #save:hover {
+      background: #d90000;
+    }
+
+    #reset {
+      background: #2a2a2a;
+      color: #ddd;
+    }
+
+    #reset:hover {
+      background: #383838;
+    }
+
+    #status {
+      font-size: 11px;
+      color: #4ade80;
+      text-align: center;
+      margin-top: 8px;
+      min-height: 14px;
+    }
+  </style>
+</head>
+<body>
+  <h1><span class="dot"></span> Clean Speed Drag</h1>
+
+  <div class="field">
+    <label for="speeds">Preset Speeds (comma-separated)</label>
+    <input type="text" id="speeds" placeholder="1, 1.25, 1.5, 1.75, 2, 2.25, 2.5" />
+    <div class="hint">Minimum 1.0x recommended; sorted automatically.</div>
+  </div>
+
+  <div class="field">
+    <label>Step / Reset Keys</label>
+    <div class="row">
+      <div>
+        <label for="keyDown">Down</label>
+        <input type="text" id="keyDown" maxlength="1" />
+      </div>
+      <div>
+        <label for="keyUp">Up</label>
+        <input type="text" id="keyUp" maxlength="1" />
+      </div>
+      <div>
+        <label for="keyReset">Reset</label>
+        <input type="text" id="keyReset" maxlength="1" />
+      </div>
+    </div>
+  </div>
+
+  <div class="field">
+    <label>Hold-to-Boost Key 1</label>
+    <div class="row-2">
+      <input type="text" id="boost1Key" maxlength="1" placeholder="z" />
+      <input type="number" id="boost1Speed" step="0.25" min="1" max="4" placeholder="2" />
+    </div>
+  </div>
+
+  <div class="field">
+    <label>Hold-to-Boost Key 2</label>
+    <div class="row-2">
+      <input type="text" id="boost2Key" maxlength="1" placeholder="x" />
+      <input type="number" id="boost2Speed" step="0.25" min="1" max="4" placeholder="2.5" />
+    </div>
+  </div>
+
+  <div class="actions">
+    <button id="save">Save</button>
+    <button id="reset">Defaults</button>
+  </div>
+  <div id="status"></div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
