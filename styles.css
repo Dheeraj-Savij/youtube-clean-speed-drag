@@ -1,0 +1,46 @@
+/* Small, noticeable persistent badge at the top-left of the video player */
+.csd-corner-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.72);
+  color: #ffffff;
+  font-family: "YouTube Sans", "Roboto", -apple-system, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  pointer-events: none;
+  user-select: none;
+  letter-spacing: 0.3px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.csd-corner-badge.csd-visible {
+  opacity: 1;
+}
+
+/* Temporary floating pill while actively dragging */
+.csd-drag-hud {
+  position: fixed;
+  z-index: 2147483647;
+  background: rgba(15, 15, 15, 0.88);
+  color: #ffffff;
+  font-family: "YouTube Sans", "Roboto", -apple-system, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: 999px;
+  pointer-events: none;
+  user-select: none;
+  transform: translate(-50%, -140%);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.csd-drag-hud.csd-visible {
+  opacity: 1;
+}

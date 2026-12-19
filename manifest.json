@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "YouTube Clean Speed Drag",
+  "version": "1.1",
+  "description": "Drag on YouTube videos to step between 1x and 2.5x speed, with a top-left speed badge.",
+  "content_scripts": [
+    {
+      "matches": ["*://*.youtube.com/*"],
+      "js": ["content.js"],
+      "css": ["styles.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}
