@@ -2,7 +2,7 @@
   const SPEEDS = [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5];
   const DRAG_THRESHOLD = 10; // Pixels before drag activates
 
-  // Keyboard shortcuts (change these keys anytime if you prefer)
+  // Keyboard shortcuts
   const KEY_SPEED_UP = ']';
   const KEY_SPEED_DOWN = '[';
   const KEY_RESET = '\\';
@@ -22,13 +22,58 @@
   let lockedSpeed = 1;
   let isInternalUpdate = false;
   let attachedVideo = null;
+  let lastUrl = location.href;
 
   function formatSpeed(speed) {
     return `${speed}x`;
   }
 
+  function isShortsPage() {
+    return location.pathname.startsWith('/shorts/');
+  }
+
   function getPlayerContainer(video) {
+    if (isShortsPage()) {
+      return (
+        video.closest('ytd-reel-video-renderer[is-active] #player-container') ||
+        video.closest('#shorts-player') ||
+        video.closest('.html5-video-player') ||
+        video.parentElement
+      );
+    }
     return video.closest('#movie_player, .html5-video-player') || video.parentElement;
+  }
+
+  function getActivePageVideo() {
+    if (isShortsPage()) {
+      return (
+        document.querySelector('ytd-reel-video-renderer[is-active] video') ||
+        document.querySelector('#shorts-player video') ||
+        document.querySelector('video')
+      );
+    }
+    return (
+      document.querySelector('#movie_player video') ||
+      document.querySelector('.html5-video-player video') ||
+      document.querySelector('video')
+    );
+  }
+
+  function findYouTubeVideo(x, y) {
+    const elements = document.elementsFromPoint(x, y);
+    for (const el of elements) {
+      if (el.tagName === 'VIDEO') return el;
+      if (
+        el.id === 'movie_player' ||
+        el.id === 'shorts-player' ||
+        el.id === 'player-container' ||
+        (el.classList && el.classList.contains('html5-video-player'))
+      ) {
+        const video = el.querySelector('video');
+        if (video) return video;
+      }
+    }
+    return null;
   }
 
   function getBadge(player) {
@@ -36,12 +81,35 @@
       if (badge) badge.remove();
       badge = document.createElement('div');
       badge.className = 'csd-corner-badge';
+      badge.title = 'Click to reset speed to 1x';
+
+      // Click the top-left badge to reset to 1x
+      badge.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+      });
+      badge.addEventListener('mousedown', (e) => {
+        e.stopPropagation();
+      });
+      badge.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        const video = getActivePageVideo();
+        if (!video) return;
+        const container = getPlayerContainer(video);
+        applySpeed(video, container, 1, true);
+        const pos = getHudCenterForPlayer(container);
+        showDragHud(1, pos.x, pos.y);
+        hideDragHud(500);
+      });
+
       player.appendChild(badge);
     }
     return badge;
   }
 
   function updateCornerBadge(player, speed, tempShow = false) {
+    if (!player) return;
     const el = getBadge(player);
     el.textContent = formatSpeed(speed);
     clearTimeout(hideBadgeTimeout);
@@ -106,32 +174,9 @@
     }, delay);
   }
 
-  function findYouTubeVideo(x, y) {
-    const elements = document.elementsFromPoint(x, y);
-    for (const el of elements) {
-      if (el.tagName === 'VIDEO') return el;
-      if (
-        el.id === 'movie_player' ||
-        (el.classList && el.classList.contains('html5-video-player'))
-      ) {
-        const video = el.querySelector('video');
-        if (video) return video;
-      }
-    }
-    return null;
-  }
-
-  function getActivePageVideo() {
-    return (
-      document.querySelector('#movie_player video') ||
-      document.querySelector('.html5-video-player video') ||
-      document.querySelector('video')
-    );
-  }
-
   function isControlElement(target) {
     return !!target.closest(
-      'button, a, input, [role="slider"], .ytp-progress-bar, .ytp-chrome-bottom, .ytp-popup'
+      '.csd-corner-badge, button, a, input, [role="slider"], .ytp-progress-bar, .ytp-chrome-bottom, .ytp-popup, ytd-reel-player-overlay-renderer #actions'
     );
   }
 
@@ -184,6 +229,16 @@
     updateCornerBadge(player, speed, isReset);
   }
 
+  function stepSpeed(video, player, direction) {
+    let currentIndex = SPEEDS.indexOf(lockedSpeed);
+    if (currentIndex === -1) currentIndex = 0;
+
+    const nextIndex = Math.max(0, Math.min(SPEEDS.length - 1, currentIndex + direction));
+    const nextSpeed = SPEEDS[nextIndex];
+    applySpeed(video, player, nextSpeed, nextSpeed === 1 && direction < 0);
+    return nextSpeed;
+  }
+
   function getHudCenterForPlayer(player) {
     const rect = player.getBoundingClientRect();
     return {
@@ -191,6 +246,55 @@
       y: rect.top + 80,
     };
   }
+
+  function resetForNewVideo() {
+    lockedSpeed = 1;
+    attachedVideo = null;
+
+    const video = getActivePageVideo();
+    if (!video) {
+      if (badge) badge.classList.remove('csd-visible');
+      return;
+    }
+    const player = getPlayerContainer(video);
+    applySpeed(video, player, 1, false);
+  }
+
+  // Auto-reset to 1x when navigating to a new YouTube video or Short
+  window.addEventListener('yt-navigate-finish', () => {
+    lastUrl = location.href;
+    setTimeout(resetForNewVideo, 150);
+  });
+
+  // Fallback for Shorts scroll transitions where yt-navigate-finish may fire rapidly
+  const urlObserver = setInterval(() => {
+    if (location.href !== lastUrl) {
+      lastUrl = location.href;
+      resetForNewVideo();
+    }
+  }, 400);
+
+  // Shift + Mouse Wheel support over the video player
+  window.addEventListener(
+    'wheel',
+    (e) => {
+      if (!e.shiftKey) return;
+
+      const video = findYouTubeVideo(e.clientX, e.clientY);
+      if (!video) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      const player = getPlayerContainer(video);
+      const direction = e.deltaY < 0 ? 1 : -1; // Scroll up = faster, scroll down = slower
+      const nextSpeed = stepSpeed(video, player, direction);
+
+      showDragHud(nextSpeed, e.clientX, e.clientY);
+      hideDragHud(500);
+    },
+    { passive: false, capture: true }
+  );
 
   // Keyboard shortcuts to step through SPEEDS
   window.addEventListener(
@@ -206,25 +310,22 @@
       if (!video) return;
 
       const player = getPlayerContainer(video);
-      let currentIndex = SPEEDS.indexOf(lockedSpeed);
-      if (currentIndex === -1) currentIndex = 0;
-
       let nextSpeed = lockedSpeed;
       let isReset = false;
 
       if (e.key === KEY_SPEED_UP) {
-        nextSpeed = SPEEDS[Math.min(SPEEDS.length - 1, currentIndex + 1)];
+        nextSpeed = stepSpeed(video, player, 1);
       } else if (e.key === KEY_SPEED_DOWN) {
-        nextSpeed = SPEEDS[Math.max(0, currentIndex - 1)];
+        nextSpeed = stepSpeed(video, player, -1);
       } else if (e.key === KEY_RESET) {
         nextSpeed = 1;
         isReset = true;
+        applySpeed(video, player, nextSpeed, isReset);
       }
 
       e.preventDefault();
       e.stopPropagation();
 
-      applySpeed(video, player, nextSpeed, isReset);
       const pos = getHudCenterForPlayer(player);
       showDragHud(nextSpeed, pos.x, pos.y);
       hideDragHud(600);

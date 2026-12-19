@@ -4,23 +4,31 @@
   top: 12px;
   left: 12px;
   z-index: 60;
-  background: rgba(0, 0, 0, 0.72);
+  background: rgba(0, 0, 0, 0.75);
   color: #ffffff;
   font-family: "YouTube Sans", "Roboto", -apple-system, sans-serif;
   font-size: 13px;
   font-weight: 700;
-  padding: 4px 8px;
+  padding: 4px 9px;
   border-radius: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.25);
   pointer-events: none;
   user-select: none;
   letter-spacing: 0.3px;
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity 0.15s ease, background 0.12s ease, transform 0.1s ease;
 }
 
 .csd-corner-badge.csd-visible {
   opacity: 1;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.csd-corner-badge.csd-visible:hover {
+  background: rgba(204, 0, 0, 0.9);
+  border-color: rgba(255, 255, 255, 0.5);
+  transform: scale(1.05);
 }
 
 /* Floating HUD with visual step bar */
