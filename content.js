@@ -12,6 +12,11 @@
   let hideDragHudTimeout = null;
   let hideBadgeTimeout = null;
 
+  // Track the speed the user explicitly chose with our extension
+  let lockedSpeed = 1;
+  let isInternalUpdate = false;
+  let attachedVideo = null;
+
   function formatSpeed(speed) {
     return `${speed}x`;
   }
@@ -76,7 +81,10 @@
     const elements = document.elementsFromPoint(x, y);
     for (const el of elements) {
       if (el.tagName === 'VIDEO') return el;
-      if (el.id === 'movie_player' || (el.classList && el.classList.contains('html5-video-player'))) {
+      if (
+        el.id === 'movie_player' ||
+        (el.classList && el.classList.contains('html5-video-player'))
+      ) {
         const video = el.querySelector('video');
         if (video) return video;
       }
@@ -92,7 +100,6 @@
 
   function speedFromPosition(clientX, player) {
     const rect = player.getBoundingClientRect();
-    // Map cursor X across the player width (with a small 4% margin on left/right)
     const usableStart = rect.left + rect.width * 0.04;
     const usableWidth = rect.width * 0.92;
     const ratio = Math.max(0, Math.min(1, (clientX - usableStart) / usableWidth));
@@ -100,14 +107,50 @@
     return SPEEDS[index];
   }
 
+  function attachRateGuard(video, player) {
+    if (attachedVideo === video) return;
+    attachedVideo = video;
+
+    video.addEventListener('ratechange', () => {
+      if (isInternalUpdate) return;
+
+      // If YouTube's hold-for-2x or release reset tries to change the rate while dragging or while a speed is locked, force our locked speed back
+      if (isDragging || video.playbackRate !== lockedSpeed) {
+        isInternalUpdate = true;
+        video.playbackRate = lockedSpeed;
+        updateCornerBadge(player, lockedSpeed);
+        isInternalUpdate = false;
+      }
+    });
+  }
+
   function applySpeed(video, player, speed, isReset = false) {
+    lockedSpeed = speed;
+    attachRateGuard(video, player);
+
+    isInternalUpdate = true;
     if (video.playbackRate !== speed) {
       video.playbackRate = speed;
     }
+    isInternalUpdate = false;
+
     updateCornerBadge(player, speed, isReset);
   }
 
-  // Handle Left-Click drag start AND Middle-Click reset
+  // Stop YouTube's built-in "hold left-click for 2x" timer from firing during a drag
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.button !== 0 || isControlElement(e.target)) return;
+      const video = findYouTubeVideo(e.clientX, e.clientY);
+      if (!video) return;
+
+      // Prevent YouTube's own pointerdown hold-to-2x handler from starting
+      e.stopPropagation();
+    },
+    true
+  );
+
   window.addEventListener(
     'mousedown',
     (e) => {
@@ -117,6 +160,7 @@
       if (!video) return;
 
       const player = getPlayerContainer(video);
+      attachRateGuard(video, player);
 
       // Middle-click reset (button === 1)
       if (e.button === 1) {
@@ -131,6 +175,7 @@
 
       // Left-click drag start (button === 0)
       if (e.button !== 0) return;
+      e.stopPropagation();
       isMouseDown = true;
       isDragging = false;
       activeVideo = video;
@@ -164,8 +209,17 @@
       if (!isMouseDown) return;
       isMouseDown = false;
 
-      if (isDragging) {
+      if (isDragging && activeVideo && activePlayer) {
         hideDragHud(250);
+
+        // Re-assert the chosen speed right after mouseup in case YouTube tries to reset it
+        const targetVideo = activeVideo;
+        const targetPlayer = activePlayer;
+        const targetSpeed = lockedSpeed;
+        setTimeout(() => {
+          applySpeed(targetVideo, targetPlayer, targetSpeed);
+        }, 50);
+
         // Prevent the release from pausing/playing the video
         const suppressClick = (clickEvent) => {
           clickEvent.preventDefault();
