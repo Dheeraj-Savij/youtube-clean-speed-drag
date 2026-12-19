@@ -31,6 +31,13 @@
   transform: scale(1.05);
 }
 
+/* Custom horizontal resize cursor while actively dragging */
+html.csd-dragging,
+html.csd-dragging * {
+  cursor: ew-resize !important;
+  user-select: none !important;
+}
+
 /* Floating HUD with visual step bar */
 .csd-drag-hud {
   position: fixed;

@@ -7,6 +7,12 @@
   const KEY_SPEED_DOWN = '[';
   const KEY_RESET = '\\';
 
+  // Hold-to-boost temporary speed keys
+  const BOOST_KEYS = {
+    z: 2,
+    x: 2.5,
+  };
+
   let isMouseDown = false;
   let isDragging = false;
   let startX = 0;
@@ -20,6 +26,8 @@
   let hideBadgeTimeout = null;
 
   let lockedSpeed = 1;
+  let boostKeyHeld = null;
+  let preBoostSpeed = 1;
   let isInternalUpdate = false;
   let attachedVideo = null;
   let lastUrl = location.href;
@@ -83,7 +91,6 @@
       badge.className = 'csd-corner-badge';
       badge.title = 'Click to reset speed to 1x';
 
-      // Click the top-left badge to reset to 1x
       badge.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
       });
@@ -97,6 +104,7 @@
         const video = getActivePageVideo();
         if (!video) return;
         const container = getPlayerContainer(video);
+        boostKeyHeld = null;
         applySpeed(video, container, 1, true);
         const pos = getHudCenterForPlayer(container);
         showDragHud(1, pos.x, pos.y);
@@ -249,6 +257,8 @@
 
   function resetForNewVideo() {
     lockedSpeed = 1;
+    boostKeyHeld = null;
+    preBoostSpeed = 1;
     attachedVideo = null;
 
     const video = getActivePageVideo();
@@ -260,14 +270,25 @@
     applySpeed(video, player, 1, false);
   }
 
+  function releaseBoost() {
+    if (!boostKeyHeld) return;
+    boostKeyHeld = null;
+
+    const video = getActivePageVideo();
+    if (!video) return;
+
+    const player = getPlayerContainer(video);
+    applySpeed(video, player, preBoostSpeed, preBoostSpeed === 1);
+    hideDragHud(120);
+  }
+
   // Auto-reset to 1x when navigating to a new YouTube video or Short
   window.addEventListener('yt-navigate-finish', () => {
     lastUrl = location.href;
     setTimeout(resetForNewVideo, 150);
   });
 
-  // Fallback for Shorts scroll transitions where yt-navigate-finish may fire rapidly
-  const urlObserver = setInterval(() => {
+  setInterval(() => {
     if (location.href !== lastUrl) {
       lastUrl = location.href;
       resetForNewVideo();
@@ -287,7 +308,7 @@
       e.stopPropagation();
 
       const player = getPlayerContainer(video);
-      const direction = e.deltaY < 0 ? 1 : -1; // Scroll up = faster, scroll down = slower
+      const direction = e.deltaY < 0 ? 1 : -1;
       const nextSpeed = stepSpeed(video, player, direction);
 
       showDragHud(nextSpeed, e.clientX, e.clientY);
@@ -296,11 +317,35 @@
     { passive: false, capture: true }
   );
 
-  // Keyboard shortcuts to step through SPEEDS
+  // Keyboard shortcuts and hold-to-boost keys (z = 2x, x = 2.5x)
   window.addEventListener(
     'keydown',
     (e) => {
       if (e.ctrlKey || e.altKey || e.metaKey || isTypingTarget(e.target)) return;
+
+      const keyLower = e.key.toLowerCase();
+
+      // Hold-to-boost
+      if (Object.prototype.hasOwnProperty.call(BOOST_KEYS, keyLower)) {
+        if (e.repeat) return;
+        const video = getActivePageVideo();
+        if (!video) return;
+
+        const player = getPlayerContainer(video);
+        if (!boostKeyHeld) {
+          preBoostSpeed = lockedSpeed;
+        }
+        boostKeyHeld = keyLower;
+        const boostSpeed = BOOST_KEYS[keyLower];
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        applySpeed(video, player, boostSpeed, false);
+        const pos = getHudCenterForPlayer(player);
+        showDragHud(boostSpeed, pos.x, pos.y);
+        return;
+      }
 
       if (e.key !== KEY_SPEED_UP && e.key !== KEY_SPEED_DOWN && e.key !== KEY_RESET) {
         return;
@@ -333,6 +378,19 @@
     true
   );
 
+  window.addEventListener(
+    'keyup',
+    (e) => {
+      if (e.key.toLowerCase() === boostKeyHeld) {
+        releaseBoost();
+      }
+    },
+    true
+  );
+
+  // Release boost if the tab loses focus while holding z or x
+  window.addEventListener('blur', releaseBoost);
+
   // Block YouTube's built-in "hold left-click for 2x" timer
   window.addEventListener(
     'pointerdown',
@@ -362,6 +420,7 @@
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
+        boostKeyHeld = null;
         applySpeed(video, player, 1, true);
         showDragHud(1, e.clientX, e.clientY);
         hideDragHud(500);
@@ -387,6 +446,7 @@
 
       if (!isDragging && Math.abs(e.clientX - startX) > DRAG_THRESHOLD) {
         isDragging = true;
+        document.documentElement.classList.add('csd-dragging');
       }
 
       if (isDragging) {
@@ -403,6 +463,7 @@
     () => {
       if (!isMouseDown) return;
       isMouseDown = false;
+      document.documentElement.classList.remove('csd-dragging');
 
       if (isDragging && activeVideo && activePlayer) {
         hideDragHud(250);
